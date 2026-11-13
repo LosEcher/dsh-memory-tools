@@ -1,0 +1,93 @@
+{
+  "input": {
+    "properties": [
+      "action",
+      "target",
+      "content",
+      "entries",
+      "feedback",
+      "match",
+      "slot",
+      "id",
+      "archived",
+      "branches",
+      "branch",
+      "filter",
+      "since",
+      "until",
+      "limit",
+      "recent",
+      "summary"
+    ],
+    "required": [
+      "action",
+      "target"
+    ]
+  },
+  "entriesItem": {
+    "properties": [
+      "target",
+      "content",
+      "feedback"
+    ],
+    "required": [
+      "target",
+      "content"
+    ]
+  },
+  "feedback": {
+    "properties": [
+      "sentiment",
+      "category",
+      "quote",
+      "note",
+      "manual"
+    ],
+    "required": [
+      "sentiment"
+    ]
+  },
+  "entriesFeedback": {
+    "properties": [
+      "sentiment",
+      "category",
+      "quote",
+      "note",
+      "manual"
+    ],
+    "required": [
+      "sentiment"
+    ]
+  },
+  "output": {
+    "properties": [
+      "ok",
+      "message",
+      "target",
+      "entries",
+      "matches",
+      "chars",
+      "backup",
+      "total",
+      "earliest",
+      "latest",
+      "multi"
+    ],
+    "required": [
+      "ok",
+      "message"
+    ]
+  },
+  "multiItem": {
+    "properties": [
+      "target",
+      "ok",
+      "message"
+    ],
+    "required": [
+      "target",
+      "ok",
+      "message"
+    ]
+  }
+}

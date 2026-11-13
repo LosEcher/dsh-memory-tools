@@ -1,0 +1,34 @@
+# dsh-memory-tools bundle patch: inserts the host row into the profile's plugin
+# roster. Host-only (no client half, no web routes) — ONE agent tool:
+#   memory   five-track memory read/write, backed by the los-memory ledger CLI
+#
+# Install with `dsh plugin --profile <name> add <path-or-git-url>`; the bundle
+# patch is applied automatically, so do NOT insert this row again in the
+# profile patch (a duplicate id crashes the loader).
+#
+# ⚠️ 默认 `disabled: true`（loader 层，与 dsh-terminal-browser 同一约定）：
+#    装上 ≠ 打开。切换成 `memory` 工具的**唯一**提供者必须是下面这一批原子操作：
+#
+#    P5 原子批（中间不能有一轮"两个都没有"或"两个都在"）：
+#      1. 装本插件（行存在、disabled: true）—— 宿主里仍只有 evolve 的 memory 工具；
+#      2. 同一批里：卸载/移除 `dsh-memory-evolve`（它的 memory 工具随插件消失；
+#         evolve 没有"只关一个工具"的开关），并把本行改成 `disabled: false`；
+#      3. 一次宿主 reload；
+#      4. 验证宿主工具清单里 `memory` 恰好注册一次（README「接线」给了命令）。
+#
+# ⚠️ profile 里按 id 覆盖是**整体替换**（不是深合并）：覆盖本行时必须把
+#    `name` / `config` 等原键抄全，否则会丢掉它们（2026-09 实测过的坑）。
+- insert:
+    - id: dsh-memory-tools
+      name: 'dsh-memory-tools'
+      disabled: true
+      config:
+        # 运行时开关，与 loader 的 disabled 是两个层次：
+        #   disabled: true  → 插件根本不加载（推荐用它做"装好但不开"）；
+        #   enabled: false  → 插件加载、注册期与执行期都不提供工具。
+        enabled: true
+        losMemoryRepo: ~/syncfolder/project/los-memory
+        memCommand: python3 -m memory_tool mem
+        toolName: memory
+        defaultBranch: null
+        timeoutMs: 5000
