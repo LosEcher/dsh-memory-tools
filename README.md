@@ -4,7 +4,7 @@ DeepSeek Harness 宿主薄插件：提供 **agent 侧 `memory` 工具**（五轨
 [`dsh-memory-evolve`](https://github.com/LosEcher/dsh-memory-evolve) 的 `memory` **工具位**替下来。
 
 - **工具面**（名字 / 参数键 / 枚举 / 输出白名单）逐键照抄 evolve 的 `memory` 工具——
-  agent 的训练提示与行为契约不漂。`npm run parity` 从 evolve **源码**重新推导契约并逐键比对。
+  agent 的训练提示与行为契约不漂。`npm run parity` 默认对**冻结夹具**逐键比对（evolve 已于 2026-11-29 卸载）；`--from-source` 才是开发期从 evolve 源码重推。
 - **后端只有一个写入口**：los-memory 的可写账本 CLI（`python3 -m memory_tool mem …`）。
   本插件**不连 sqlite**：账本只有一个写实现（`memory_tool.ledger.store`），宿主再开一个写者就是
   "两套写入逻辑、同一个文件"——静默漂移的经典形态。
@@ -21,7 +21,7 @@ lib/memory-tool.js           # 工具定义（schema 逐键对齐 evolve）+ 七
 lib/store-util.js            # projectHash(sha1(cwd)[:12]) / todayStamp / gitBranch
 scripts/smoke.mjs            # 全链路冒烟：add → list → expand → slot → batch → archive（临时库，断言版）
 scripts/demo.mjs             # 同一链路的可读演示（判不了 → add → list → expand → 参数校验）
-scripts/parity-check.mjs     # 从 evolve 源码重推 schema 并 diff；--write 刷新冻结夹具；--self-test 六条控制
+scripts/parity-check.mjs     # 默认对冻结夹具 diff；--from-source 从 evolve 源码重推；--write 刷新夹具；--self-test 控制
 tests/                       # node --test：71 条，含负向控制
 tests/fixtures/memory-schema.json  # 切换时点冻结的契约（hermetic 回归，不需要 evolve 检出）
 ```
@@ -160,7 +160,7 @@ cd ~/syncfolder/project/dsplugins/dsh-memory-tools
 # 1) 全量测试（71 条，用临时库，绝不碰默认账本）
 npm test
 
-# 2) 契约 parity：从 evolve 源码重推 schema 并逐键比对（0 一致 / 1 有差异 / 2 判不了）
+# 2) 契约 parity：默认对冻结夹具逐键比对（evolve 已卸载；0 一致 / 1 有差异 / 2 判不了）
 npm run parity
 node scripts/parity-check.mjs --self-test      # 六条控制：正控 + 三个负控 + 两个判不了
 

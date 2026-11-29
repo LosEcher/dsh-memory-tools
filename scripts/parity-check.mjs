@@ -9,9 +9,10 @@
  * `memoryTool()` parameters/output blocks is the only comparison that fails
  * when evolve changes — which is exactly the event that must stop the cutover.
  *
- *   node scripts/parity-check.mjs                 # compare (exit 0/1/2)
- *   node scripts/parity-check.mjs --write         # refresh the frozen fixture
- *   node scripts/parity-check.mjs --evolve <path> # another evolve checkout
+ *   node scripts/parity-check.mjs                 # compare against the frozen fixture (exit 0/1/2)
+ *   node scripts/parity-check.mjs --from-source   # re-derive from an evolve checkout (dev only)
+ *   node scripts/parity-check.mjs --write         # refresh the frozen fixture from source
+ *   node scripts/parity-check.mjs --evolve <path> # another evolve checkout (implies --from-source)
  *
  * Exit codes: 0 = identical, 1 = real difference (printed), 2 = 判不了 (evolve
  * source missing/unparsable). 2 is NOT success — a gate that cannot read its
@@ -412,31 +413,50 @@ function evolvePath(argv) {
 }
 
 /**
+ * Compare our contract against the **frozen fixture** — the default after the
+ * 2026-11-18 cutover. The fixture is the contract as of the switch, so the gate
+ * keeps working after `dsh-memory-evolve` is uninstalled; `--from-source` is the
+ * dev-only mode that re-derives it from an evolve checkout.
+ * @returns {{code: number, equal: boolean, lines: string[]}} verdict.
+ */
+export function compareFixture(fixturePath = FIXTURE) {
+  if (!existsSync(fixturePath)) {
+    return { code: 2, equal: false, lines: [`判不了: 冻结夹具不存在: ${fixturePath}`] }
+  }
+  let expected
+  try {
+    expected = JSON.parse(readFileSync(fixturePath, 'utf8'))
+  } catch (error) {
+    return { code: 2, equal: false, lines: [`判不了: 夹具不是 JSON: ${error.message}`] }
+  }
+  const actual = ownContract()
+  const { equal, lines } = diffContracts(expected, actual)
+  return { code: equal ? 0 : 1, equal, lines }
+}
+
+/**
  * Self-test: the gate must be able to FAIL. A parity checker that only ever
  * prints "ok" is indistinguishable from a checker that reads nothing.
  * Controls:
- *   1. positive  — the current contract compares equal to evolve;
+ *   1. positive  — the current contract compares equal to the frozen fixture;
  *   2. negative  — one extra property in OUR contract must be reported;
- *   3. negative  — one property removed from EVOLVE's source must be reported;
- *   4. unjudgeable — a missing evolve source must exit 2, not 0/1.
+ *   3. negative  — one fixture property removed must be reported;
+ *   4. unjudgeable — a missing fixture must exit 2, not 0/1.
+ * The source-derived controls run only when an evolve checkout is present; after
+ * the cutover they are dev conveniences, not the contract.
  * @returns {number} process exit code (0 = all controls behaved).
  */
 export function selfTest() {
-  const path = resolve(PLUGIN_ROOT, '..', 'dsh-memory-evolve', 'lib', 'index.js')
-  if (!existsSync(path)) {
-    console.error('SELF-TEST 判不了: evolve 源码不存在')
-    return 2
-  }
-  const source = readFileSync(path, 'utf8')
-  const expected = extractEvolveContract(source)
   const actual = ownContract()
   let failures = 0
   const check = (label, condition) => {
     console.log(`${condition ? 'ok  ' : 'FAIL'} ${label}`)
     if (!condition) failures += 1
   }
-  check('positive: 当前契约与 evolve 一致', diffContracts(expected, actual).equal)
+  const fixtureVerdict = compareFixture()
+  check('positive: 当前契约与冻结夹具一致', fixtureVerdict.equal)
 
+  const expected = JSON.parse(readFileSync(FIXTURE, 'utf8'))
   const extra = structuredClone(actual)
   extra.input.properties = [...extra.input.properties, 'made_up_key']
   check('negative: 多一个参数键必须被报出', !diffContracts(expected, extra).equal)
@@ -445,29 +465,41 @@ export function selfTest() {
   missing.input.properties = missing.input.properties.filter((key) => key !== 'summary')
   check('negative: 少一个参数键必须被报出', !diffContracts(expected, missing).equal)
 
-  const mutatedSource = source.replace("        summary: {", "        summaryRenamed: {")
-  let mutatedDetected = false
-  try {
-    mutatedDetected = !diffContracts(extractEvolveContract(mutatedSource), actual).equal
-  } catch {
-    mutatedDetected = true // a parse failure also stops the cutover — acceptable
-  }
-  check('negative: evolve 源码改名一个参数键必须被报出', mutatedDetected)
+  check('unjudgeable: 缺失夹具必须 exit 2',
+    compareFixture(resolve(PLUGIN_ROOT, 'tests', 'fixtures', 'absent.json')).code === 2)
 
-  // Exercise the real unjudgeable path (not just "the path is absent"): a gate
-  // that cannot read its input must return 2 and must NOT print a verdict.
-  const missingPath = resolve(PLUGIN_ROOT, '..', 'dsh-memory-evolve-nonexistent', 'lib', 'index.js')
-  check('unjudgeable: 缺失 evolve 源码必须 exit 2', compareAt(missingPath).code === 2)
-  const brokenSource = compareSource('export function memoryTool() { return {} }')
-  check('unjudgeable: 无法解析的 evolve 源码必须 exit 2', brokenSource.code === 2)
+  const source = resolve(PLUGIN_ROOT, '..', 'dsh-memory-evolve', 'lib', 'index.js')
+  if (existsSync(source)) {
+    const sourceText = readFileSync(source, 'utf8')
+    const mutated = sourceText.replace('        summary: {', '        summaryRenamed: {')
+    let detected = false
+    try {
+      detected = !diffContracts(extractEvolveContract(mutated), actual).equal
+    } catch {
+      detected = true
+    }
+    check('negative: evolve 源码改名一个参数键必须被报出（开发期控制）', detected)
+    check('unjudgeable: 缺失 evolve 源码必须 exit 2（开发期控制）',
+      compareAt(resolve(PLUGIN_ROOT, '..', 'dsh-memory-evolve-nonexistent', 'lib', 'index.js')).code === 2)
+  } else {
+    console.log('skip 源码控制：evolve 已卸载（冻结夹具已是默认判据）')
+  }
 
   console.log(`\nSELF-TEST ${failures === 0 ? 'OK' : `FAILED (${failures})`}`)
   return failures === 0 ? 0 : 1
 }
-
 function main() {
   const argv = process.argv.slice(2)
   if (argv.includes('--self-test')) return selfTest()
+  const fromSource = argv.includes('--from-source') || argv.includes('--evolve')
+    || argv.includes('--write')
+  if (!fromSource) {
+    const verdict = compareFixture()
+    console.log(`fixture: ${FIXTURE}\nplugin: ${join(PLUGIN_ROOT, 'lib', 'memory-tool.js')}\n`)
+    for (const line of verdict.lines) console.log(line)
+    console.log(`\nPARITY ${verdict.equal ? 'OK — schema 与冻结夹具逐键一致' : 'FAILED — 存在差异（见上）'}`)
+    return verdict.code
+  }
   const path = evolvePath(argv)
   const verdict = compareAt(path)
   if (verdict.code === 2) {
