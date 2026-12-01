@@ -16,7 +16,7 @@ import { fakeCtx, tempDir, dropDir } from './helpers.js'
 test('插件元信息：名字与注入面最小化（只 inject tools）', () => {
   assert.equal(name, 'dsh-memory-tools')
   assert.deepEqual(inject, ['tools'])
-  assert.deepEqual(TOOL_NAMES, ['memory'])
+  assert.deepEqual(TOOL_NAMES, ['memory', 'memory_bundle'])
 })
 
 test('默认装配：注册且只注册一个 memory 工具，注册包在 ctx.effect 里', (t) => {
@@ -24,13 +24,14 @@ test('默认装配：注册且只注册一个 memory 工具，注册包在 ctx.e
   t.after(() => dropDir(dir))
   const ctx = fakeCtx()
   const result = apply(ctx, { losMemoryRepo: dir })
-  assert.deepEqual(ctx.registeredNames(), ['memory'])
-  assert.deepEqual(result.tools, ['memory'])
-  assert.equal(ctx.effectLabels().length, 1)
+  assert.deepEqual(ctx.registeredNames(), ['memory', 'memory_bundle'])
+  assert.deepEqual(result.tools, ['memory', 'memory_bundle'])
+  assert.equal(ctx.effectLabels().length, 2)
   assert.match(ctx.effectLabels()[0], /memory tool/)
-  const definition = ctx.registered()[0]
-  assert.equal(definition.name, 'memory')
-  assert.equal(typeof definition.execute, 'function')
+  assert.match(ctx.effectLabels()[1], /memory_bundle tool/)
+  const definitions = ctx.registered()
+  assert.deepEqual(definitions.map((d) => d.name), ['memory', 'memory_bundle'])
+  for (const definition of definitions) assert.equal(typeof definition.execute, 'function')
   assert.equal(result.config.toolName, 'memory')
 })
 
@@ -39,7 +40,7 @@ test('卸载即注销：unload 后工具不再注册（切换期"旧工具还在
   t.after(() => dropDir(dir))
   const ctx = fakeCtx()
   apply(ctx, { losMemoryRepo: dir })
-  assert.deepEqual(ctx.registeredNames(), ['memory'])
+  assert.deepEqual(ctx.registeredNames(), ['memory', 'memory_bundle'])
   ctx.unload()
   assert.deepEqual(ctx.registeredNames(), [])
 })
@@ -59,7 +60,7 @@ test('toolName 可配：注册名与 execute 期语义同源', (t) => {
   t.after(() => dropDir(dir))
   const ctx = fakeCtx()
   apply(ctx, { losMemoryRepo: dir, toolName: 'memory_v2' })
-  assert.deepEqual(ctx.registeredNames(), ['memory_v2'])
+  assert.deepEqual(ctx.registeredNames(), ['memory_v2', 'memory_bundle'])
 })
 
 test('未知配置键在装配期 fail-closed 且点名（不是运行时才炸）', (t) => {
@@ -85,5 +86,5 @@ test('两个 profile 行并存也不会重复注册同名工具（同一 ctx 内
   const ctx = fakeCtx()
   apply(ctx, { losMemoryRepo: dir })
   apply(ctx, { losMemoryRepo: dir })
-  assert.deepEqual(ctx.registeredNames(), ['memory'], '同名工具只能有一个有效注册')
+  assert.deepEqual(ctx.registeredNames(), ['memory', 'memory_bundle'], '同名工具只能有一个有效注册')
 })

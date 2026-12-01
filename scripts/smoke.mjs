@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { resolveConfig } from '../lib/config.js'
 import { createMemClient } from '../lib/mem-cli.js'
 import { memoryToolDefinition } from '../lib/memory-tool.js'
+import { memoryBundleDefinition } from '../lib/memory-bundle-tool.js'
 
 const keep = process.argv.includes('--keep')
 const dir = mkdtempSync(join(tmpdir(), 'dsh-memory-tools-smoke-'))
@@ -77,6 +78,19 @@ const afterRemove = await tool.execute({ action: 'list', target: 'memory' }, exe
 check('removed entry left the main track', !JSON.stringify(afterRemove.entries ?? []).includes(id), afterRemove.message)
 const archived = await tool.execute({ action: 'list', target: 'memory', archived: true }, exec)
 check('archived entry is still readable', JSON.stringify(archived.entries ?? []).includes(id), archived.message)
+
+// --- memory_bundle: the second tool, on the same temp ledger ---------------
+const bundleTool = memoryBundleDefinition(null, config, { mem })
+const pack = await bundleTool.execute({ max_tokens: 200 }, exec)
+check('bundle → ok, bounded by the budget', pack.ok === true && pack.budget.used_tokens <= pack.budget.effective_tokens, pack.message)
+check('bundle entries carry provenance', (pack.entries ?? []).length > 0 &&
+  (pack.entries ?? []).every((entry) => entry.unit_id && entry.revision_id && entry.digest))
+check('bundle exposes generation_key and omission count',
+  typeof pack.generation_key === 'string' && pack.generation_key !== '' && typeof pack.omitted.count === 'number')
+
+const noCwd = await bundleTool.execute({}, { agent: { session: { header: {} } } })
+check('bundle without cwd → refused (never packs the plugin checkout)',
+  noCwd.ok === false && /工作目录/.test(noCwd.message), noCwd.message)
 
 // Negative control for the boundary: a CLI that exits 2 must never read as ok.
 const broken = memoryToolDefinition(null, config, {

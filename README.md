@@ -18,11 +18,12 @@ lib/index.js                 # 插件入口：一个 ctx.effect 包住的工具�
 lib/config.js                # 六个配置键 + 未知键点名 + ~ 展开 + toolName 标识符校验
 lib/mem-cli.js               # 唯一的后端边界：三态（ok / refused / unjudgeable）分类 + 子进程调用
 lib/memory-tool.js           # 工具定义（schema 逐键对齐 evolve）+ 七个 action 的实现
+lib/memory-bundle-tool.js    # 第二个工具 memory_bundle：mem bundle 的有界上下文包（只读，不参与 parity）
 lib/store-util.js            # projectHash(sha1(cwd)[:12]) / todayStamp / gitBranch
 scripts/smoke.mjs            # 全链路冒烟：add → list → expand → slot → batch → archive（临时库，断言版）
 scripts/demo.mjs             # 同一链路的可读演示（判不了 → add → list → expand → 参数校验）
 scripts/parity-check.mjs     # 默认对冻结夹具 diff；--from-source 从 evolve 源码重推；--write 刷新夹具；--self-test 控制
-tests/                       # node --test：71 条，含负向控制
+tests/                       # node --test：82 条，含负向控制
 tests/fixtures/memory-schema.json  # 切换时点冻结的契约（hermetic 回归，不需要 evolve 检出）
 ```
 
@@ -54,6 +55,19 @@ tests/fixtures/memory-schema.json  # 切换时点冻结的契约（hermetic 回�
 `memCommand` 不是 shell：没有 glob、`&&`、变量展开；需要这些就包一层 wrapper 脚本再指向它。
 引号是支持的，因为解释器路径本身可能带空格（本机 `process.execPath` 就在
 `~/Library/Application Support/fnm/…`）。
+
+## 两个工具
+
+| 工具 | 形态 | 后端 |
+| --- | --- | --- |
+| `memory` | 七个 action、五个轨；schema 逐键对齐已卸载的 evolve | `mem add/replace/archive/list/expand/…` |
+| `memory_bundle` | 只读：一次取一份**有界**工作上下文包（默认 2,000 / 硬上限 6,000 tokens） | `mem bundle --format json` |
+
+`memory_bundle` 为什么是**第二个工具**而不是第八个 action：`memory` 的 action 枚举是 evolve 契约，`npm run parity`
+逐键校验；而 bundle 返回的是"一包条目"，不是单条记录。包的每条带 `unit_id` / `revision` / `digest`，可用
+`memory` 的 `expand` 按 id 读全文；`omitted` 是**没装进这次预算**的条数，不是不存在；`generation_key` 是失效键，
+用于判断同一份包是否仍是同一批来源。项目与分支由会话 cwd 推导，与 `memory` 同一作用域；**cwd 缺失直接拒绝且不发任何后端调用**
+（否则会用插件自己的 checkout 打包成错误的项目）。
 
 ## 五个轨 / 七个 action
 
@@ -157,7 +171,7 @@ tests/fixtures/memory-schema.json  # 切换时点冻结的契约（hermetic 回�
 ```bash
 cd ~/syncfolder/project/dsplugins/dsh-memory-tools
 
-# 1) 全量测试（71 条，用临时库，绝不碰默认账本）
+# 1) 全量测试（82 条，用临时库，绝不碰默认账本）
 npm test
 
 # 2) 契约 parity：默认对冻结夹具逐键比对（evolve 已卸载；0 一致 / 1 有差异 / 2 判不了）
