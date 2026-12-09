@@ -8,6 +8,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { resolveConfig } from '../lib/config.js'
@@ -472,4 +473,117 @@ test('成功载荷形状的负向控制：ok:true 但没有 data 时不得谎报
   const result = await tool.execute({ action: 'add', target: 'memory', content: 'x' }, execFor({ cwd: dir }))
   assert.equal(result.ok, true)
   assert.match(result.message, /id=undefined/, '缺 id 时必须显式暴露，而不是编一个')
+})
+
+// ------------------------------------------------------------------ v1.1
+
+const b3Ready = () => existsSync(join(LOS_MEMORY_REPO, 'memory_tool', 'ledger', 'store.py'))
+
+test('v1.1：client_event_id 同键同载荷重试返回同一 receipt，不重复写', async (t) => {
+  if (!b3Ready()) {
+    t.skip(`los-memory B3 checkout 不在场：${LOS_MEMORY_REPO}`)
+    return
+  }
+  const h = harness()
+  t.after(h.cleanup)
+  const args = {
+    action: 'add', target: 'memory', content: 'v1.1 幂等写入', client_event_id: 'v11-add-1',
+  }
+  const first = await h.tool.execute(args, h.exec)
+  assert.equal(first.ok, true, first.message)
+  assertOutputShape(h.tool, first, 'v1.1 add first')
+  assert.equal(first.replayed, undefined)
+  assert.equal(first.receipt.receipt_id.startsWith('receipt_'), true)
+  assert.equal(first.receipt.stages.canonical_committed, true)
+  assert.equal(first.receipt.stages.semantic_ready, false)
+
+  const replay = await h.tool.execute(args, h.exec)
+  assert.equal(replay.ok, true, replay.message)
+  assert.equal(replay.replayed, true)
+  assert.equal(replay.receipt.receipt_id, first.receipt.receipt_id)
+  assert.equal(replay.receipt.server_seq, first.receipt.server_seq)
+  const listed = await h.tool.execute({ action: 'list', target: 'memory' }, h.exec)
+  assert.equal(listed.entries.length, 1)
+})
+
+test('v1.1：同键异载荷返回 idempotency_conflict，并带回原 receipt', async (t) => {
+  if (!b3Ready()) {
+    t.skip(`los-memory B3 checkout 不在场：${LOS_MEMORY_REPO}`)
+    return
+  }
+  const h = harness()
+  t.after(h.cleanup)
+  const first = await h.tool.execute({
+    action: 'add', target: 'memory', content: '原始载荷', client_event_id: 'v11-conflict-1',
+  }, h.exec)
+  assert.equal(first.ok, true, first.message)
+  const conflict = await h.tool.execute({
+    action: 'add', target: 'memory', content: '不同载荷', client_event_id: 'v11-conflict-1',
+  }, h.exec)
+  assert.equal(conflict.ok, false)
+  assert.match(conflict.message, /idempotency_conflict|幂等/i)
+  assert.equal(conflict.receipt.receipt_id, first.receipt.receipt_id)
+  assert.equal(conflict.receipt.conflict.code, 'idempotency_conflict')
+})
+
+test('v1.1：entries 批量写拒绝共用一条 client_event_id', async (t) => {
+  if (!b3Ready()) {
+    t.skip(`los-memory B3 checkout 不在场：${LOS_MEMORY_REPO}`)
+    return
+  }
+  const h = harness()
+  t.after(h.cleanup)
+  const result = await h.tool.execute({
+    action: 'add', target: 'daily', client_event_id: 'v11-batch-1',
+    entries: [{ target: 'daily', content: '日志' }, { target: 'project', content: '项目日志' }],
+  }, h.exec)
+  assert.equal(result.ok, false)
+  assert.match(result.message, /client_event_id|批量/)
+})
+
+test('v1.1：replace 的事件 id 重放也返回同一 receipt', async (t) => {
+  if (!b3Ready()) {
+    t.skip(`los-memory B3 checkout 不在场：${LOS_MEMORY_REPO}`)
+    return
+  }
+  const h = harness()
+  t.after(h.cleanup)
+  const added = await h.tool.execute({ action: 'add', target: 'memory', content: 'replace 原值' }, h.exec)
+  const id = /id=(unit_[0-9a-f]{12})/.exec(added.message)?.[1]
+  const args = {
+    action: 'replace', target: 'memory', id, content: 'replace 修订', client_event_id: 'v11-replace-1',
+  }
+  const first = await h.tool.execute(args, h.exec)
+  assert.equal(first.ok, true, first.message)
+  const replay = await h.tool.execute(args, h.exec)
+  assert.equal(replay.ok, true, replay.message)
+  assert.equal(replay.replayed, true)
+  assert.equal(replay.receipt.receipt_id, first.receipt.receipt_id)
+})
+
+test('v1.1 超时分档：单写 8000，entries 批量 60000，读沿用客户端默认', async () => {
+  const seen = []
+  const mem = {
+    repo: '/tmp/fake-los-memory',
+    repoExists: () => true,
+    run: (args, opts = {}) => {
+      seen.push({ command: args[0], timeoutMs: opts.timeoutMs })
+      if (args[0] === 'list') {
+        return { state: MEM_STATES.OK, payload: { ok: true, data: { results: [] } }, detail: '', exitCode: 0 }
+      }
+      return { state: MEM_STATES.OK, payload: { ok: true, data: { id: 'unit_aaaaaaaaaaaa' } }, detail: '', exitCode: 0 }
+    },
+  }
+  const tool = memoryToolDefinition(null, resolveConfig({}), { mem })
+  const exec = execFor({ cwd: '/tmp' })
+  await tool.execute({ action: 'list', target: 'memory' }, exec)
+  await tool.execute({ action: 'add', target: 'memory', content: '单写' }, exec)
+  await tool.execute({
+    action: 'add', target: 'daily', entries: [{ target: 'daily', content: '批量' }],
+  }, exec)
+  assert.deepEqual(seen, [
+    { command: 'list', timeoutMs: undefined },
+    { command: 'add', timeoutMs: 8000 },
+    { command: 'add', timeoutMs: 60000 },
+  ])
 })

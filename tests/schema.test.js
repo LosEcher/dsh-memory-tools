@@ -46,7 +46,7 @@ test('live parity：evolve 源码在场时必须逐键一致（不在场则显�
 test('参数键集与任务卡一致（含 evolve 有、卡片漏写的 match）', () => {
   const props = Object.keys(tool().parameters.properties).sort()
   assert.deepEqual(props, [
-    'action', 'archived', 'branch', 'branches', 'content', 'entries', 'feedback',
+    'action', 'archived', 'branch', 'branches', 'client_event_id', 'content', 'entries', 'feedback',
     'filter', 'id', 'limit', 'match', 'recent', 'since', 'slot', 'summary',
     'target', 'until',
   ])
@@ -66,7 +66,7 @@ test('output schema 是封闭白名单，required 为 ok+message', () => {
   assert.deepEqual(schema.required, ['ok', 'message'])
   assert.deepEqual(Object.keys(schema.properties).sort(), [
     'backup', 'chars', 'earliest', 'entries', 'latest', 'matches',
-    'message', 'multi', 'ok', 'target', 'total',
+    'message', 'multi', 'ok', 'receipt', 'replayed', 'target', 'total',
   ])
 })
 
@@ -77,6 +77,9 @@ test('nested 对象也都封闭：entries[] 项、feedback、multi[] 项', () =>
   assert.equal(props.feedback.additionalProperties, false)
   const output = tool().output.schema.properties
   assert.equal(output.multi.items.additionalProperties, false)
+  assert.equal(output.receipt.additionalProperties, false)
+  assert.equal(output.receipt.properties.stages.additionalProperties, false)
+  assert.equal(output.receipt.properties.conflict.additionalProperties, false)
 })
 
 test('feedback.sentiment 是枚举且为必填（正负两态，不能靠自由文本猜）', () => {
