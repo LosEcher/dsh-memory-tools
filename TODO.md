@@ -7,7 +7,7 @@
 - [x] **[P0] 临时库回执验证**：adapter `client_event_id` 首写返回 receipt，同键重放同 receipt/`replayed:true`，`base_revision` 冲突和冲突重放均返回 `revision_conflict`；验证使用临时库，不碰生产库。
 - [ ] **[P0] 生产回执复验**：在明确窗口用 adapter 写一条带 `client_event_id` 的记录，重启后确认 receipt、同键重放、`base_revision` 冲突和 `ledger_busy` 重试；不要用生产库做试探写入。
 - [x] **[P0] 最小 CI**：已加 `.github/workflows/test.yml`，运行 `npm test`、`npm run parity`、`npm run smoke`（smoke 使用 `LOS_MEMORY_TEST_REPO` 指向 CI checkout 的 los-memory）。
-- [ ] **[P0] CI 首跑**：推送后确认 GitHub Actions 实际通过；当前仓库此前没有 CI。
+- [x] **[P0] CI 首跑**：GitHub Actions run 48333487639 通过（`npm test` / parity / smoke）。
 - [ ] **[P1] 部署矩阵**：记录 adapter 与 los-memory CLI 的版本依赖；旧 CLI 不支持 `--event-id` / `--base-revision` 时必须返回判不了，不能让 v1.1 调用静默失败。
 - [x] **[P1] v1.1 契约**：`client_event_id` / `base_revision` / `receipt` / `replayed` 已合入 main，并保留 v1 调用兼容。
 - [x] **[P1] `ledger_busy`**：读写 5000ms、批量 30000ms busy budget；收到 `ledger_busy` 提示用同一个 `client_event_id` 重试。
