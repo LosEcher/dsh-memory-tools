@@ -32,8 +32,11 @@ export function dropDir(dir) {
   }
 }
 
-/** The los-memory checkout the CLI runs from (present on this machine). */
-export const LOS_MEMORY_REPO = join(
+/** The los-memory checkout the CLI runs from (present on this machine).
+ * `LOS_MEMORY_TEST_REPO` lets the v1.1 tests point at the B3 worktree without
+ * changing production config.
+ */
+export const LOS_MEMORY_REPO = process.env.LOS_MEMORY_TEST_REPO || join(
   process.env.HOME ?? '',
   'syncfolder',
   'project',

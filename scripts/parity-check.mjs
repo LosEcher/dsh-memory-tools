@@ -30,6 +30,16 @@ const PLUGIN_ROOT = resolve(HERE, '..')
 const FIXTURE = join(PLUGIN_ROOT, 'tests', 'fixtures', 'memory-schema.json')
 
 /**
+ * v1.1 is additive on top of the frozen evolve contract.  These keys may be
+ * present in our schema without failing live parity; anything else still
+ * fails, and an evolve key we dropped still fails.
+ */
+export const V1_1_ADDITIVE = Object.freeze({
+  input: Object.freeze({ properties: Object.freeze(['client_event_id', 'base_revision']) }),
+  output: Object.freeze({ properties: Object.freeze(['receipt', 'replayed']) }),
+})
+
+/**
  * Blank out string/template literals, regex literals and comments while keeping
  * the source length and newlines intact, so brace counting cannot be fooled by
  * a `{count}` placeholder inside a description, or by a `"` inside a regex
@@ -351,7 +361,7 @@ function diffSets(a, b) {
  * @param {object} actual - ours.
  * @returns {{equal: boolean, lines: string[]}} verdict + printable rows.
  */
-export function diffContracts(expected, actual) {
+export function diffContracts(expected, actual, { allowedExtra = {} } = {}) {
   const lines = []
   let equal = true
   for (const section of Object.keys(expected)) {
@@ -359,14 +369,17 @@ export function diffContracts(expected, actual) {
       const exp = expected[section]?.[field] ?? []
       const act = actual[section]?.[field] ?? []
       const diff = diffSets(exp, act)
-      if (diff.same) {
-        lines.push(`ok    ${section}.${field}: ${exp.join(', ') || '(none)'}`)
+      const allowed = new Set(allowedExtra[section]?.[field] ?? [])
+      const onlyB = diff.onlyB.filter((item) => !allowed.has(item))
+      if (diff.onlyA.length === 0 && onlyB.length === 0) {
+        const extra = diff.onlyB.length > 0 ? `（+v1.1: ${diff.onlyB.join(', ')}）` : ''
+        lines.push(`ok    ${section}.${field}: ${exp.join(', ') || '(none)'}${extra}`)
         continue
       }
       equal = false
       lines.push(`DIFF  ${section}.${field}`)
       if (diff.onlyA.length > 0) lines.push(`      evolve 有、本插件缺: ${diff.onlyA.join(', ')}`)
-      if (diff.onlyB.length > 0) lines.push(`     本插件有、evolve 无: ${diff.onlyB.join(', ')}`)
+      if (onlyB.length > 0) lines.push(`     本插件有、evolve 无: ${onlyB.join(', ')}`)
     }
   }
   return { equal, lines }
@@ -385,7 +398,7 @@ export function compareSource(source) {
     return { code: 2, equal: false, lines: [`判不了: 无法解析 evolve 的 memory 工具契约: ${error.message}`] }
   }
   const actual = ownContract()
-  const { equal, lines } = diffContracts(expected, actual)
+  const { equal, lines } = diffContracts(expected, actual, { allowedExtra: V1_1_ADDITIVE })
   return { code: equal ? 0 : 1, equal, lines }
 }
 

@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import test from 'node:test'
+import { resolveConfig } from '../lib/config.js'
 import {
   MAX_OUTPUT_BYTES,
   MEM_STATES,
@@ -193,4 +194,30 @@ test('client：stdin 传正文（长内容不进 argv，规避 argv 长度与转
   const outcome = createMemClient(config).run(['add', '--track', 'memory', '--content-file', '-'], { stdin: longContent })
   assert.equal(outcome.state, MEM_STATES.OK)
   assert.equal(outcome.payload.data.echo.trimEnd(), longContent)
+})
+
+test('classify：exit 2 + ledger_busy 是 typed 的判不了（可重试）', () => {
+  const verdict = classify({
+    exitCode: 2,
+    stdout: failurePayload('mem add', 'ledger_busy', 'ledger_busy'),
+  })
+  assert.equal(verdict.state, MEM_STATES.UNJUDGEABLE)
+  assert.equal(verdict.detail, 'ledger_busy')
+  assert.equal(verdict.payload.error.code, 'ledger_busy')
+})
+
+test('client：busy 默认 5000，批量调用可覆盖为 30000', () => {
+  const dir = tempDir()
+  const seen = []
+  const config = resolveConfig({ losMemoryRepo: dir })
+  const client = createMemClient(config, {
+    env: { MEMORY_SERVICE_DB: `${dir}/ledger.db` },
+    spawn: (executable, args, options) => {
+      seen.push(options.env.MEMORY_SERVICE_BUSY_MS)
+      return { status: 0, stdout: successPayload('mem add', { id: 'unit_aaaaaaaaaaaa' }) }
+    },
+  })
+  client.run(['add', '--track', 'memory'])
+  client.run(['add', '--track', 'daily'], { env: { MEMORY_SERVICE_BUSY_MS: '30000' } })
+  assert.deepEqual(seen, ['5000', '30000'])
 })

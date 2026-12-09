@@ -17,7 +17,9 @@
       "until",
       "limit",
       "recent",
-      "summary"
+      "summary",
+      "client_event_id",
+      "base_revision"
     ],
     "required": [
       "action",
@@ -71,7 +73,9 @@
       "total",
       "earliest",
       "latest",
-      "multi"
+      "multi",
+      "receipt",
+      "replayed"
     ],
     "required": [
       "ok",
