@@ -46,7 +46,7 @@ test('live parity：evolve 源码在场时必须逐键一致（不在场则显�
 test('参数键集与任务卡一致（含 evolve 有、卡片漏写的 match）', () => {
   const props = Object.keys(tool().parameters.properties).sort()
   assert.deepEqual(props, [
-    'action', 'archived', 'branch', 'branches', 'client_event_id', 'content', 'entries', 'feedback',
+    'action', 'archived', 'base_revision', 'branch', 'branches', 'client_event_id', 'content', 'entries', 'feedback',
     'filter', 'id', 'limit', 'match', 'recent', 'since', 'slot', 'summary',
     'target', 'until',
   ])

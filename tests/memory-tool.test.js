@@ -587,3 +587,52 @@ test('v1.1 超时分档：单写 8000，entries 批量 60000，读沿用客户�
     { command: 'add', timeoutMs: 60000 },
   ])
 })
+
+test('v1.1：base_revision 透传，冲突回执可重放且仍是 revision_conflict', async (t) => {
+  if (!b3Ready()) {
+    t.skip(`los-memory B3 checkout 不在场：${LOS_MEMORY_REPO}`)
+    return
+  }
+  const h = harness()
+  t.after(h.cleanup)
+  const added = await h.tool.execute({ action: 'add', target: 'memory', content: 'base 原值' }, h.exec)
+  const id = /id=(unit_[0-9a-f]{12})/.exec(added.message)?.[1]
+  const first = await h.tool.execute({
+    action: 'replace', target: 'memory', id, content: 'base 修订', base_revision: '1',
+  }, h.exec)
+  assert.equal(first.ok, true, first.message)
+
+  const args = {
+    action: 'replace', target: 'memory', id, content: 'base 冲突',
+    base_revision: '1', client_event_id: 'v11-base-conflict',
+  }
+  const conflict = await h.tool.execute(args, h.exec)
+  assert.equal(conflict.ok, false)
+  assert.equal(conflict.receipt.conflict.code, 'revision_conflict')
+  assert.equal(conflict.receipt.conflict.current_revision, 2)
+  const replay = await h.tool.execute(args, h.exec)
+  assert.equal(replay.ok, false)
+  assert.equal(replay.replayed, true)
+  assert.equal(replay.receipt.receipt_id, conflict.receipt.receipt_id)
+  assert.equal(replay.receipt.conflict.code, 'revision_conflict')
+})
+
+test('ledger_busy：工具返回判不了，并提示用同一 client_event_id 重试', async (t) => {
+  const dir = tempDir()
+  t.after(() => dropDir(dir))
+  const command = fakeMemCommand(dir, {
+    exitCode: 2,
+    stdout: JSON.stringify({
+      ok: false,
+      command: 'mem add',
+      error: { code: 'ledger_busy', detail: 'ledger_busy', message: 'ledger_busy' },
+      details: { hint: 'retry with the same client_event_id' },
+    }),
+  })
+  const config = resolveConfig({ losMemoryRepo: dir, memCommand: command })
+  const tool = memoryToolDefinition(null, config, { mem: createMemClient(config) })
+  const result = await tool.execute({ action: 'add', target: 'memory', content: 'x' }, execFor({ cwd: dir }))
+  assertUnjudgeable(result, 'ledger_busy')
+  assert.match(result.message, /ledger_busy/)
+  assert.match(result.message, /client_event_id/)
+})

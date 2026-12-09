@@ -18,7 +18,8 @@
       "limit",
       "recent",
       "summary",
-      "client_event_id"
+      "client_event_id",
+      "base_revision"
     ],
     "required": [
       "action",

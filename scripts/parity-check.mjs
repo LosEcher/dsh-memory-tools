@@ -35,7 +35,7 @@ const FIXTURE = join(PLUGIN_ROOT, 'tests', 'fixtures', 'memory-schema.json')
  * fails, and an evolve key we dropped still fails.
  */
 export const V1_1_ADDITIVE = Object.freeze({
-  input: Object.freeze({ properties: Object.freeze(['client_event_id']) }),
+  input: Object.freeze({ properties: Object.freeze(['client_event_id', 'base_revision']) }),
   output: Object.freeze({ properties: Object.freeze(['receipt', 'replayed']) }),
 })
 

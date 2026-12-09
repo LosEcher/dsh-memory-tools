@@ -116,14 +116,17 @@ v1 的必填字段与现有返回结构保持不变；v1.1 只加可选字段，
 | 方向 | 字段 | 语义 |
 | --- | --- | --- |
 | 输入 | `client_event_id?: string` | 单条写入的幂等键。同键同载荷重试返回同一 receipt；同键异载荷拒绝，`receipt.conflict.code = idempotency_conflict`。重试必须复用原值，不要每次生成新 UUID。`entries` 批量写不能共用一条键（会明确拒绝）。 |
+| 输入 | `base_revision?: string` | `replace` / `supersede` 的可选乐观锁：传调用方读到的 revision 数字或 revision_id；不匹配返回 `revision_conflict`，不覆盖当前版本。 |
 | 输出 | `receipt?: {receipt_id, server_seq, stages, replayed, conflict?}` | 写入 receipt 的稳定投影。`stages` 是 `canonical_committed / lexical_ready / semantic_ready / graph_ready` 四个独立位；`semantic_ready=false` 表示当前账本没有语义索引。拒绝时 `receipt.conflict.code` 给出 `revision_conflict` / `idempotency_conflict` 等原因。 |
 | 输出 | `replayed?: boolean` | 只有同键同载荷重放时为 `true`；首次写入不出现该字段。 |
 
 兼容性：旧版 los-memory CLI 不返回 receipt 时，本插件不伪造 receipt（字段缺省）；旧调用方忽略新增键即可。
 
-超时分档（v1.1）：读/查默认 5 s；单条交互写入 8 s；`entries` 批量写 60 s。
-`timeoutMs` 配置存在时仍作为显式覆盖。账本内部的 SQLite `busy_timeout` 目前仍是 30 s，锁等待先由插件的子进程超时兜底；
-拿到 `mem_timeout` 时不要假设写入未发生，使用同一个 `client_event_id` 重试即可由 receipt 判定。
+超时分档（v1.1）：读/查 5 s；单条交互写入 8 s；`entries` 批量写 60 s。
+账本锁预算由 `MEMORY_SERVICE_BUSY_MS` 控制：读写默认 5000 ms，批量调用 30000 ms；
+超过预算时 CLI 返回 `error.code=ledger_busy`（exit 2），插件显示判不了并提示用同一个
+`client_event_id` 重试。`timeoutMs` 配置存在时仍是显式覆盖。拿到 `mem_timeout` 也不要把
+“已落盘”当成失败定论，同样用原事件键重试，由 receipt 判定。
 
 ## 与 evolve 的差异（全部有意）
 
@@ -187,7 +190,7 @@ v1 的必填字段与现有返回结构保持不变；v1.1 只加可选字段，
 ```bash
 cd ~/syncfolder/project/dsplugins/dsh-memory-tools
 
-# 1) 全量测试（87 条，用临时库，绝不碰默认账本；B3 检出不在场时 4 条 v1.1 用例显式 skip）
+# 1) 全量测试（91 条，用临时库，绝不碰默认账本；B3 检出不在场时 5 条 v1.1 用例显式 skip）
 npm test
 
 # 2) 契约 parity：默认对冻结夹具逐键比对（evolve 已卸载；0 一致 / 1 有差异 / 2 判不了）
