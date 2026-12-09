@@ -23,7 +23,8 @@ const keep = process.argv.includes('--keep')
 const dir = mkdtempSync(join(tmpdir(), 'dsh-memory-tools-smoke-'))
 const env = { ...process.env, MEMORY_SERVICE_DB: join(dir, 'smoke.db') }
 const config = resolveConfig({
-  losMemoryRepo: join(process.env.HOME ?? '', 'syncfolder', 'project', 'los-memory'),
+  losMemoryRepo: process.env.LOS_MEMORY_TEST_REPO
+    || join(process.env.HOME ?? '', 'syncfolder', 'project', 'los-memory'),
 })
 const mem = createMemClient(config, { env })
 const tool = memoryToolDefinition(null, config, { mem })

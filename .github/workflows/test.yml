@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout los-memory runtime
+        uses: actions/checkout@v4
+        with:
+          repository: CanCpuMemory/los-memory
+          path: los-memory
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Tests
+        env:
+          LOS_MEMORY_TEST_REPO: ${{ github.workspace }}/los-memory
+        run: npm test
+      - name: Contract parity
+        run: npm run parity
+      - name: End-to-end smoke
+        env:
+          LOS_MEMORY_TEST_REPO: ${{ github.workspace }}/los-memory
+        run: npm run smoke
