@@ -15,6 +15,13 @@
 
 ## B6/B7 边界（Blocked）
 
+### Codex 评审结论（2026-12-09）
+
+- adapter 保持薄：负责把客户端请求映射到 runtime，传 request id / client identity / epoch / fallback；不负责跨系统切换编排。
+- 仅 v1.1（receipt/幂等/base_revision）不足以覆盖 B7；B7 还缺 cutover epoch、唯一入口拒绝和审计语义。
+- B6 读 allowlist 与 B7 写 allowlist 不在这里实现，也不能复用 P5 `dw-allowlist.json`。
+
+
 B6/B7 的完整阻塞项和回滚前提在 `los-memory/TODO.md` 的 2026-12-09 节；本仓库只负责 write-side adapter：
 
 - [ ] B6 读路径切换不属于本插件；在 B6 门槛达成前不要因为 adapter 已合并就切换读路由。
